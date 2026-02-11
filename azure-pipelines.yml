@@ -11,8 +11,9 @@ pool:
   vmImage: 'ubuntu-latest'
 
 variables:
-  pythonVersion: '3.11'
+  buildConfiguration: 'Release'
   serviceName: 'inventory-management'
+  dotnetVersion: '8.0.x'
 
 stages:
   - stage: Build
@@ -21,32 +22,30 @@ stages:
       - job: Build
         displayName: 'Build'
         steps:
-          - task: UsePythonVersion@0
+          - task: UseDotNet@2
             inputs:
-              versionSpec: '$(pythonVersion)'
-            displayName: 'Use Python $(pythonVersion)'
+              version: '$(dotnetVersion)'
+            displayName: 'Use .NET $(dotnetVersion)'
 
-          - script: |
-              python -m pip install --upgrade pip
-              pip install -r requirements.txt
-            displayName: 'Install dependencies'
+          - task: DotNetCoreCLI@2
+            inputs:
+              command: 'restore'
+              projects: '**/*.csproj'
+            displayName: 'Restore NuGet packages'
 
-          - script: |
-              pip install pytest pytest-cov
-              pytest tests/ --cov=src --cov-report=xml --junitxml=test-results.xml
+          - task: DotNetCoreCLI@2
+            inputs:
+              command: 'build'
+              projects: '**/*.csproj'
+              arguments: '--configuration $(buildConfiguration)'
+            displayName: 'Build solution'
+
+          - task: DotNetCoreCLI@2
+            inputs:
+              command: 'test'
+              projects: '**/*Tests.csproj'
+              arguments: '--configuration $(buildConfiguration) --collect:"XPlat Code Coverage"'
             displayName: 'Run tests'
-
-          - task: PublishTestResults@2
-            inputs:
-              testResultsFiles: 'test-results.xml'
-              testRunTitle: 'Python Tests'
-            condition: succeededOrFailed()
-
-          - task: PublishCodeCoverageResults@1
-            inputs:
-              codeCoverageTool: 'Cobertura'
-              summaryFileLocation: 'coverage.xml'
-            condition: succeededOrFailed()
 
   - stage: Docker
     displayName: 'Build Docker Image'
